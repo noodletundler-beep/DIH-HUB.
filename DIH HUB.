@@ -1,0 +1,141 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+local Settings = {
+    AimbotEnabled = true,
+    SilentAimEnabled = true,
+    TriggerbotEnabled = true,
+    ESPEnabled = true,
+    FOV = 120,
+    Smoothness = 0.15,
+    TeamCheck = true,
+    WallCheck = true,
+    HitChance = 100,
+}
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "1stever"
+ScreenGui.Parent = game:GetService("CoreGui") or LocalPlayer:WaitForChild("PlayerGui")
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 220, 0, 180)
+Frame.Position = UDim2.new(0, 20, 0.5, -90)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Frame.BorderSizePixel = 0
+Frame.Parent = ScreenGui
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+Title.Text = "1stever"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 16
+Title.Parent = Frame
+
+local function createToggle(name, y, default)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -20, 0, 28)
+    btn.Position = UDim2.new(0, 10, 0, y)
+    btn.BackgroundColor3 = default and Color3.fromRGB(0, 170, 80) or Color3.fromRGB(60, 60, 60)
+    btn.Text = name .. ": " .. (default and "ON" or "OFF")
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.Gotham
+    btn.TextSize = 13
+    btn.Parent = Frame
+    return btn
+end
+
+local aimbotBtn = createToggle("Aimbot", 40, Settings.AimbotEnabled)
+local silentBtn = createToggle("Silent Aim", 72, Settings.SilentAimEnabled)
+local triggerBtn = createToggle("Triggerbot", 104, Settings.TriggerbotEnabled)
+local espBtn = createToggle("ESP", 136, Settings.ESPEnabled)
+
+local function toggle(btn, key)
+    Settings[key] = not Settings[key]
+    btn.BackgroundColor3 = Settings[key] and Color3.fromRGB(0, 170, 80) or Color3.fromRGB(60, 60, 60)
+    btn.Text = btn.Text:split(":")[1] .. ": " .. (Settings[key] and "ON" or "OFF")
+end
+
+aimbotBtn.MouseButton1Click:Connect(function() toggle(aimbotBtn, "AimbotEnabled") end)
+silentBtn.MouseButton1Click:Connect(function() toggle(silentBtn, "SilentAimEnabled") end)
+triggerBtn.MouseButton1Click:Connect(function() toggle(triggerBtn, "TriggerbotEnabled") end)
+espBtn.MouseButton1Click:Connect(function() toggle(espBtn, "ESPEnabled") end)
+
+local function isVisible(part)
+    if not Settings.WallCheck then return true end
+    local origin = Camera.CFrame.Position
+    local direction = (part.Position - origin)
+    local ray = Ray.new(origin, direction.Unit * direction.Magnitude)
+    local hit = workspace:FindPartOnRayWithIgnoreList(ray, {LocalPlayer.Character, Camera})
+    return hit == nil or hit:IsDescendantOf(part.Parent)
+end
+
+local function getClosest()
+    local closest, dist = nil, Settings.FOV
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            if Settings.TeamCheck and player.Team == LocalPlayer.Team then continue end
+            local root = player.Character.HumanoidRootPart
+            local pos, onScreen = Camera:WorldToViewportPoint(root.Position)
+            if onScreen and isVisible(root) then
+                local mag = (Vector2.new(pos.X, pos.Y) - Vector2.new(Mouse.X, Mouse.Y)).Magnitude
+                if mag < dist then
+                    closest = player
+                    dist = mag
+                end
+            end
+        end
+    end
+    return closest
+end
+
+local target = nil
+RunService.RenderStepped:Connect(function()
+    target = getClosest()
+
+    if Settings.AimbotEnabled and target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+        local root = target.Character.HumanoidRootPart
+        local camCF = Camera.CFrame
+        local goal = CFrame.new(camCF.Position, root.Position)
+        Camera.CFrame = camCF:Lerp(goal, Settings.Smoothness)
+    end
+
+    if Settings.TriggerbotEnabled and target then
+        local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+        if tool then
+            tool:Activate()
+        end
+    end
+end)
+
+local drawings = {}
+RunService.RenderStepped:Connect(function()
+    for _, d in pairs(drawings) do
+        pcall(function() d:Remove() end)
+    end
+    drawings = {}
+    if not Settings.ESPEnabled then return end
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local root = player.Character.HumanoidRootPart
+            local pos, onScreen = Camera:WorldToViewportPoint(root.Position)
+            if onScreen then
+                local box = Drawing.new("Square")
+                box.Size = Vector2.new(40, 60)
+                box.Position = Vector2.new(pos.X - 20, pos.Y - 30)
+                box.Color = Color3.fromRGB(0, 255, 100)
+                box.Thickness = 1
+                box.Filled = false
+                box.Visible = true
+                table.insert(drawings, box)
+            end
+        end
+    end
+end)
+
+print("1stever loaded")
